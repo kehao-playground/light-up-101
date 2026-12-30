@@ -1,0 +1,16 @@
+// 對本機 cf dev（預設 8787）測多人：兩個瀏覽器互看煙火與彈幕，並用原始 WebSocket 測驗證與限流
+import { createRequire } from 'node:module'; import path from 'node:path';
+const out = path.join(path.dirname(new URL(import.meta.url).pathname), '../output'), H = process.argv[2] || 'localhost:8787', S = H.startsWith('localhost') ? '' : 's';
+const pp = createRequire(import.meta.url)('puppeteer-core'), W = (ms) => new Promise((r) => setTimeout(r, ms));
+const b = await pp.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: 'new', args: ['--use-angle=metal', '--ignore-gpu-blocklist', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'] });
+const mk = async (w, h, m) => { const p = await (await b.createBrowserContext()).newPage(); p.on('pageerror', (e) => console.log('ERR', e.message)); p.on('console', (e) => ['error', 'warn'].includes(e.type()) && console.log(e.type(), e.text().slice(0, 300))); await p.setViewport({ width: w, height: h, deviceScaleFactor: m ? 2 : 1, hasTouch: m, isMobile: m }); await p.goto(`http${S}://${H}/`); await p.waitForFunction('window.__ready', { timeout: 30000 }); return p; };
+const A = await mk(390, 780, true), B = await mk(1280, 760, false); await W(800);
+console.log('A', await A.$eval('#who', (e) => e.textContent), '| B', await B.$eval('#who', (e) => e.textContent));
+await A.type('#say', '新年快樂！來自手機'); await A.screenshot({ path: out + '/m-type.png' }); await A.touchscreen.tap(300, 230); await W(400); console.log('輸入框已清空', JSON.stringify(await A.$eval('#say', (e) => e.value)));
+await W(1000); console.log('A 彈幕', await A.$$eval('#fly span', (e) => e.map((x) => x.textContent)), 'B 彈幕', await B.$$eval('#fly span', (e) => e.map((x) => x.textContent)), 'B lit（應為 0）', await B.evaluate('app.lit'));
+await B.type('#say', '<img src=x onerror=alert(1)>'); await B.keyboard.press('Enter'); await W(1700); console.log('A 看到純文字', await A.$$eval('#fly span', (e) => e.map((x) => [x.textContent, x.childElementCount])));
+const ws = await B.evaluate(async (S, H) => { const w = new WebSocket(`ws${S}://${H}/ws`), got = []; await new Promise((r) => { w.onopen = r; }); w.onmessage = (e) => { const d = JSON.parse(e.data); if (d.a) got.push(...d.a); }; const f = (o) => w.send(JSON.stringify({ x: 40, y: 150, z: -38, p: 0.4, k: 0, c: 2, m: '', ...o })); w.send('garbage'); w.send('null'); f({ x: 'a' }); f({ m: 'f u c k' }); f({ x: 9999, m: '字'.repeat(50), evil: 1 }); for (let i = 0; i < 30; i++) f({ y: 100 + i }); await new Promise((r) => setTimeout(r, 900)); w.close(); return got; }, S, H);
+console.log('限流後', ws.length, '則；', JSON.stringify(ws.slice(0, 3)));
+const say = ['恭喜發財', '2027 順順利利', '不要加班', '身體健康', '好美！！', '101 我來了']; const rawp = B.evaluate(async (S, H, say) => { for (const m of say) { const w = new WebSocket(`ws${S}://${H}/ws`); await new Promise((r) => { w.onopen = r; }); w.send(JSON.stringify({ x: (Math.random() - 0.5) * 100, y: 100 + Math.random() * 100, z: -38, p: Math.random(), k: 1, c: Math.floor(Math.random() * 6), m })); await new Promise((r) => setTimeout(r, 220)); } }, S, H, say);
+await rawp; await W(1300); await A.screenshot({ path: out + '/m-fly.png' }); await B.screenshot({ path: out + '/m-flyB.png' }); console.log('人數', await A.$eval('#who', (e) => e.textContent));
+await b.close(); process.exit();

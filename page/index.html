@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<script>
+// 部署新版的幾秒內，程式檔可能暫時 404：自動重新載入，最多三次
+addEventListener('error',function(e){var t=e.target,n;if(!t||t.tagName!=='SCRIPT'||t.src.indexOf(location.origin)!==0)return;try{n=+sessionStorage.retry||0;if(n>=3)return;sessionStorage.retry=n+1}catch(_){return}setTimeout(function(){location.reload()},1200+n*1500)},true);
+</script>
+<link rel="icon" href="data:,">
+<title>點亮 101</title>
+<meta name="claude:search" content="跨年煙火互動小遊戲：在方塊風格的台北夜空點一下就放一發煙火，每一發點亮台北 101 的一節塔身，八節全亮後倒數、迎接 2027。寫一句話，會跟著煙火變成彈幕。可以寫八個字的祝福掛上塔身並分享連結。Interactive voxel New Year fireworks at Taipei 101, 3D, block style, with sound.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script>
+<link rel="stylesheet" href="fonts.css">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.min.js"><link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.core.min.js">
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;overflow:hidden;background:#0a0c26;color:#fff4e2;font:16px/1.5 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif}
+body{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+h1,button,#count{font-family:DotGothic16,"Noto Sans TC","PingFang TC",sans-serif;font-weight:400}
+header{position:fixed;inset:0 0 auto;padding:18px 18px 0;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none;text-shadow:0 1px 10px #0a0c26}
+h1{font-size:32px;line-height:1.05}
+#hint{margin-top:8px;font-size:16px;max-width:15em;transition:opacity .4s}
+button{pointer-events:auto;min-height:46px;padding:0 18px;border:0;font-size:18px;color:#1c1436;background:#ffd48a;cursor:pointer;box-shadow:inset 0 -4px #d9954d,inset 0 3px #ffecc4}
+button:active{box-shadow:inset 0 3px #d9954d;padding-top:3px}
+button.alt{color:#fff4e2;background:#3b3168;box-shadow:inset 0 -4px #251d49,inset 0 3px #5b4e92}
+button:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:3px}
+#mute{width:46px;padding:0;display:grid;place-items:center;flex:none}
+#mute svg{width:22px;height:22px;fill:currentColor}#mute[aria-pressed=true] .on{display:none}#mute[aria-pressed=false] .off{display:none}
+#bar{display:flex;gap:10px;margin-top:12px}#bar button,#back button{min-height:44px;padding:0 14px;font-size:16px}
+#who{font-size:14px;color:#ffd48a;min-height:1.5em}
+#back{position:fixed;top:18px;left:18px;pointer-events:none}#sheet small{display:block;margin-top:6px;font-size:12px;color:#8a80b4}
+#talk{position:fixed;inset:auto 0 16px;margin:auto;width:min(calc(100% - 28px),460px);display:flex;gap:8px}
+#say{flex:1;min-width:0;height:48px;padding:0 14px;font:16px "Noto Sans TC","PingFang TC",sans-serif;color:#fff4e2;background:#171235d9;border:0;box-shadow:inset 0 3px #0a0722;user-select:text;-webkit-user-select:text}
+#say::placeholder{color:#b9afd8}#talk button{flex:none}.armed #say{box-shadow:inset 0 0 0 3px #ffd48a}
+#fly{position:fixed;inset:0;overflow:hidden;pointer-events:none}
+#fly span{position:absolute;left:0;top:0;white-space:nowrap;font:700 24px/1.3 "Noto Sans TC","PingFang TC",sans-serif;text-shadow:-1px -1px 0 #0a0c26,1px -1px 0 #0a0c26,-1px 1px 0 #0a0c26,1px 1px 0 #0a0c26,0 2px 8px #0a0c26;will-change:transform}
+#fly .me{box-shadow:0 3px 0 currentColor}
+#sheet,#rank{position:fixed;inset:auto 0 0;margin:auto;width:min(100%,460px);padding:20px 20px 24px;background:#1d1740f2;box-shadow:inset 0 4px #5b4e92}
+#sheet label,#rank label{display:block;font-size:18px;margin-bottom:10px}
+#sheet input,#rank input{width:100%;height:52px;padding:0 14px;font:22px DotGothic16,"Noto Sans TC",sans-serif;letter-spacing:.1em;color:#fff4e2;background:#0f0c29;border:0;box-shadow:inset 0 3px #07051a;user-select:text;-webkit-user-select:text}
+#sheet .row,#rank .row{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}#sheet .row button,#rank .row button{flex:1 1 auto}
+#msg{min-height:24px;margin-top:10px;font-size:14px;color:#ffd48a;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
+#rank{max-height:100%;overflow:auto}#rank h2{font:400 30px/1.2 DotGothic16,"Noto Sans TC",sans-serif;color:#ffd48a}#best{font-size:14px;color:#b9afd8}
+#top{list-style:none;padding:0;margin:12px 0;columns:2;column-gap:20px;font-size:15px}#top li{display:flex;justify-content:space-between;gap:8px;break-inside:avoid;padding:2px 4px}
+#top span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#top b{color:#ffd48a}#top .me{background:#5b4e92}
+#nick{display:flex;gap:10px}#rank #name{flex:1;min-width:0;width:auto}#nick button{flex:none}#rmsg{min-height:24px;margin-bottom:8px;font-size:14px;color:#ffd48a}
+#count{position:fixed;inset:0;display:grid;place-items:center;font-size:min(56vw,46vh);line-height:1;pointer-events:none;color:#fff;text-shadow:0 0 40px #ff9d5c;opacity:0}
+#ring{position:fixed;left:0;top:0;width:96px;height:96px;margin:-48px 0 0 -48px;pointer-events:none;opacity:0}
+#ring circle{fill:none;stroke:#ffd48a;stroke-width:5;stroke-dasharray:264;stroke-dashoffset:264;transform:rotate(-90deg);transform-origin:center}
+#fail{position:fixed;inset:0;display:grid;place-items:center;padding:30px;text-align:center}
+header>div{transition:opacity .4s}.show header>div{visibility:hidden;opacity:0;transition:none}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="台北 101 夜景，點一下夜空放煙火，空白鍵也可以"></canvas>
+<header><div><h1>點亮 101</h1><p id="hint" aria-live="polite">夜景搭建中…</p><p id="who"></p><div id="bar" hidden><button id="write">寫祝福</button><button id="again" class="alt">再放一輪</button><button id="board" class="alt">排行榜</button></div></div>
+<button id="mute" class="alt" aria-label="靜音" aria-pressed="false"><svg viewBox="0 0 11 11"><path d="M0 4h2V3h1V2h1V1h1v9H4V9H3V8H2V7H0z"/><path class="on" d="M7 4h1v3H7zM8 2h1v1H8zM9 3h1v5H9zM8 8h1v1H8z"/><path class="off" d="M7 4h1v1H7zM8 5h1v1H8zM9 4h1v1H9zM7 6h1v1H7zM9 6h1v1H9z"/></svg></button></header>
+<div id="count" aria-live="assertive"></div>
+<svg id="ring" viewBox="0 0 96 96"><circle cx="48" cy="48" r="42"/></svg>
+<div id="fly" aria-hidden="true"></div>
+<form id="talk"><input id="say" autocomplete="off" enterkeyhint="send" maxlength="60" aria-label="跟著煙火飛上天的一句話" placeholder="寫句話，或輸入 UFO"><button type="submit">發射</button></form>
+<div id="back" hidden><button class="alt">回到夜空</button></div>
+<form id="sheet" hidden><label for="wish">寫一句話掛上 101，最多 8 個字</label>
+<input id="wish" autocomplete="off" placeholder="萬事如意平安健康">
+<div class="row"><button type="submit">點亮</button><button type="button" id="copy" class="alt">複製連結</button><button type="button" id="close" class="alt">收起</button></div><p id="msg" aria-live="polite"></p><small>舞台音樂：INMU KING／YAJU-MC（やじゅまん），MIDI：ジュッセン</small></form>
+<form id="rank" hidden><h2 id="got"></h2><p id="best"></p><ol id="top"></ol><p id="rmsg" aria-live="polite"></p>
+<div id="nick" hidden><input id="name" autocomplete="off" enterkeyhint="send" maxlength="40" aria-label="排行榜暱稱，最多 8 個字" placeholder="暱稱，最多 8 字"><button type="submit">上榜</button></div>
+<div class="row"><button type="button" id="retry">再玩一次</button><button type="button" id="leave" class="alt">回到夜空</button></div></form>
+<div id="fail" hidden>畫面載入失敗。請換用最新版 Chrome 或 Safari，確認網路後再開一次。</div>
+<script>setTimeout(()=>{if(!window.__ready)document.getElementById('fail').hidden=false},25000)</script>
+<script type="module" src="./main.js"></script>
+</body>
+</html>

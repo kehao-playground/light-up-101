@@ -1,0 +1,14 @@
+node_modules/
+.cloudflare/
+.wrangler/
+dist/
+output/
+.DS_Store
+.env*
+
+# 由 vite.config.js 產生
+/index.html
+
+# 授權不允許再散布，請自備（見 README）
+page/score.js
+public/*.mp3

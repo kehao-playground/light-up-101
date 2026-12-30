@@ -1,0 +1,8 @@
+// 彩蛋：A 輸入關鍵字，只有 A 觸發；B 只看到字
+import { createRequire } from 'node:module'; const pp = createRequire(import.meta.url)('puppeteer-core'), W = (ms) => new Promise((r) => setTimeout(r, ms));
+const U = process.argv[2] || 'http://localhost:8787/', b = await pp.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: 'new', args: ['--use-angle=metal', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'] });
+const mk = async () => { const p = await (await b.createBrowserContext()).newPage(); p.on('pageerror', (e) => console.log('ERR', e.message)); await p.setViewport({ width: 390, height: 780 }); await p.goto(U); await p.waitForFunction('window.__ready'); await p.evaluate(() => { window.seen = []; window.spoke = []; const sp = speechSynthesis.speak.bind(speechSynthesis); speechSynthesis.speak = (u) => { if (u.text.trim()) spoke.push(`${u.text}/${u.voice?.name}/${u.lang}`); sp(u); }; new MutationObserver((m) => m.forEach((x) => x.addedNodes.forEach((n) => seen.push(n.textContent)))).observe(document.getElementById('fly'), { childList: true }); }); return p; };
+const [A, B] = await Promise.all([mk(), mk()]); await W(1200);
+console.log('判斷', await A.evaluate(() => ['114514', '１１４５１４', '114 514', '野獸前輩', '野獣先輩', '前輩好', '2027', '1145'].map((s) => s + ':' + app.isBeast(s)).join(' ')));
+for (const s of ['114514', '新年快樂']) { await A.type('#say', s); await A.mouse.click(300, 220); await W(3000); }
+console.log('A', await A.evaluate('seen'), '\nB', await B.evaluate('seen')); console.log('A 播放來源', await A.evaluate('window.__egg')); console.log('A 唸', await A.evaluate('spoke'), 'B 唸', await B.evaluate('spoke')); await b.close(); process.exit();
