@@ -11,9 +11,9 @@ import * as snd from './sound.js';
 import { danmaku } from './danmaku.js';
 import { join } from './net.js';
 import { createUfo, isUfo } from './ufo.js';
+import { t as tr, put, tower as towerText, next as nextLang, apply as applyLang } from './i18n.js';
 
 const SHARE_URL = 'https://claude.ai/artifact/XfDZ8cB1GF7eXwetSJuHVk'; // 放在 claude.ai 時的作品網址；自架時用目前網址
-const DEFAULT = '2027新年快樂';
 const $ = (id) => document.getElementById(id);
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const phone = matchMedia('(pointer: coarse)').matches;
@@ -163,12 +163,12 @@ function burst(p, pow, kind, birth = T, scale = 1, pal = Math.floor(Math.random(
   return ca;
 }
 const PAL_CSS = ['#ffd27a', '#ff9db4', '#9be9ff', '#a6ffd6', '#e2b8ff', '#fff0c8'], ALL = ['peony', 'ring', 'heart', 'willow'];
-const isClaude = (s) => /claude|克勞德/i.test(s.normalize('NFKC'));
+const isClaude = (s) => /claude|克勞德|クロード/i.test(s.normalize('NFKC'));
 // 加班彩蛋：微風南山的窗一格格亮起來；許願不加班就全部熄燈
 let otGoal = 0, otEnd = 0;
 function overtime(text, mine) {
-  const s = text.normalize('NFKC').replace(/\s/g, ''), off = /(不|別|拒絕|免|零|沒有?)[要用想再必需]*加班|(準時|提早)下班/.test(s); if (!off && !s.includes('加班')) return;
-  otGoal = off ? -1 : 1; otEnd = T + 9; if (mine) later(2.6, () => danmaku(off ? '全員準時下班！' : '微風南山：還在加班…', null, 0.5, '#ffe2a8', false));
+  const s = text.normalize('NFKC').replace(/\s/g, ''), off = /(不|別|拒絕|免|零|沒有?)[要用想再必需]*加班|(準時|提早)下班|定時(退社|で帰)|残業(なし|ゼロ|しない|したくない|禁止|反対)|no(more)?overtime/i.test(s); if (!off && !/加班|残業|overtime/i.test(s)) return;
+  otGoal = off ? -1 : 1; otEnd = T + 9; if (mine) later(2.6, () => danmaku(tr(off ? 'offwork' : 'overtime'), null, 0.5, '#ffe2a8', false));
 }
 const KINDS = ['peony', 'ring', 'peony', 'willow', 'heart'];
 let kc = 0;
@@ -218,7 +218,7 @@ function setTower(list) {
   }
   ledTex.needsUpdate = true;
 }
-const spread = (s) => { const c = chars(s).slice(0, TIERS), top = Math.floor((TIERS - c.length) / 2); return Array.from({ length: TIERS }, (_, i) => c[i - top] || ''); };
+const spread = (s) => { if (!s) return towerText(); const c = chars(s).slice(0, TIERS), top = Math.floor((TIERS - c.length) / 2); return Array.from({ length: TIERS }, (_, i) => c[i - top] || ''); };
 function skyText(s) {
   const w = 32, b = bitmap(s, w), u = Math.min(3, camera.aspect * 5), y0 = 226;
   for (let y = 0; y < 16; y++) for (let x = 0; x < w; x++) if (b[y * w + x]) {
@@ -238,18 +238,18 @@ function dec(h) {
 // ── 流程 ────────────────────────────────────────────────
 let T = 0, wish = dec(location.hash), gift = !!wish, lit = 0, phase = 'load', queue = [], dance = null, shake = 0;
 const later = (d, f) => queue.push([T + d, f]);
-const hint = (s) => { $('hint').textContent = s; };
+const hint = (k, ...a) => put('hint', k, ...a);
 const tierGoal = new Array(9).fill(0);
 
 function begin() {
   queue = []; far = 0; ufo.reset(); game = null; $('rank').hidden = true; lit = 0; tierGoal.fill(0); endDance(); phase = 'play';
-  setTower(spread(wish || DEFAULT)); $('bar').hidden = $('sheet').hidden = true; $('talk').hidden = false; $('count').style.opacity = 0;
-  hint(gift ? '有人把一句話藏在 101 裡。點夜空放煙火，把它點亮' : '點一下夜空放煙火，按住久一點會更大');
+  setTower(spread(wish)); $('bar').hidden = $('sheet').hidden = true; $('talk').hidden = false; $('count').style.opacity = 0;
+  hint(gift ? 'gift' : 'start');
 }
 function lightNext() {
   if (phase !== 'play' || lit >= TIERS) return;
   tierGoal[lit] = 1; ledge(lit, 0.6); snd.pluck([57, 60, 62, 64, 67, 69, 72, 76][lit]); lit++;
-  if (lit < TIERS) hint(`還差 ${TIERS - lit} 節${lit === 2 ? `。${phone ? '兩指' : '右鍵'}拖曳可以轉視角` : ''}`);
+  if (lit < TIERS) hint(lit === 2 ? 'orbit' : 'remain', TIERS - lit, phone);
   else { phase = 'count'; hint(''); tierGoal[8] = 1; later(1.6, countdown); }
 }
 function countdown() {
@@ -268,7 +268,7 @@ function startDance(mode, from = 0, end = Infinity) { // mode：close 特寫並�
 function endDance() { dance = null; snd.stopGroove(); $('back').hidden = true; }
 const aerial = (pow, front) => { const s = Math.random() < 0.5 ? -1 : 1, w = Math.min(95, 26 + 60 * camera.aspect); const p = [s * rnd(24, w), rnd(120, 225), front ? 20 : -40]; flash(p, burst(p, pow, KINDS[kc++ % 5]), pow); snd.boom(pow * 0.7); };
 function finale() {
-  phase = 'finale'; snd.tick(true); $('count').textContent = ''; setTower(spread(wish || DEFAULT)); startDance('finale', 28, 88); if (!calm) shake = 1;
+  phase = 'finale'; snd.tick(true); $('count').textContent = ''; setTower(spread(wish)); startDance('finale', 28, 88); if (!calm) shake = 1;
   const B = 60 / BPM;
   for (let b = 0; b < 15; b++) later(b * B, () => { ledge(b % 8, 0.95, PAL[(b >> 2) % 6]); uni.uPulse.value = 1; if (b % 2 === 0) aerial(rnd(0.4, 0.9)); });
   for (let k = 0; k < 8; k++) later((28 + k * 0.125) * B, () => ledge(k, 1.15, PAL[0]));
@@ -276,7 +276,7 @@ function finale() {
   for (let b = 28; b < 59; b++) later(b * B, () => { ledge((b * 3) % 8, 1); if (b % 2) aerial(0.6); uni.uPulse.value = 1; });
   // 第 60 拍（曲中第 88 拍）副歌唱完，重音收尾：全塔齊噴、五人比讚定格
   later(60 * B, () => { for (let k = 0; k < 8; k++) ledge(k, 1.25, PAL[k % 6]); uni.uPulse.value = 1; aerial(1); aerial(0.9); if (!calm) shake = 0.6; });
-  later(64 * B, () => { phase = 'free'; endDance(); $('bar').hidden = false; hint('新年快樂！廣場上那五位，點點看'); later(12, () => { if (phase === 'free' && !dance) hint('輸入「UFO」，挑戰全場排行榜'); }); });
+  later(64 * B, () => { phase = 'free'; endDance(); $('bar').hidden = false; hint('happy'); later(12, () => { if (phase === 'free' && !dance) hint('tryBoard'); }); });
 }
 function volley() { // 定格瞬間齊放
   for (let i = 0; i < 5; i++) later(i * 0.07, () => { const x = (i - 2) * Math.min(34, 20 + 22 * camera.aspect); flash([x, 74 + (i % 2) * 26, 6], burst([x, 74 + (i % 2) * 26, 6], 0.3, i % 2 ? 'ring' : 'peony', T, 0.6), 0.5); });
@@ -305,7 +305,7 @@ const isBeast = (s) => /114514|1919810|野[獸獣兽]|yaju/i.test(s.normalize('N
 function beast() { snd.roar(); if (!calm) shake = 0.7; later(1, () => { danmaku('やりますねぇ！', 0.5, 0.36, '#ffd27a', true); snd.egg('やりますねえ！').then((r) => { window.__egg = r; }); }); }
 const ufo = createUfo(scene, camera, {
   spark, burst: (p, pow, kind) => burst(p, pow, kind), flash, rnd, snd, calm, T: () => T, shake: () => { if (!calm) shake = 0.6; },
-  down(v) { game.n += v; net.game('gk'); hud(); }, tip() { later(1.5, () => { if (phase === 'free') hint('輸入「UFO」，挑戰 60 秒打飛碟'); }); },
+  down(v) { game.n += v; net.game('gk'); hud(); }, tip() { later(1.5, () => { if (phase === 'free') hint('tryUfo'); }); },
   say(text, p, color) { const v = p && new THREE.Vector3(...p).project(camera); danmaku(text, v ? clamp((v.x + 1) / 2, 0.1, 0.9) : 0.5, v ? clamp((1 - v.y) / 2, 0.2, 0.7) : 0.52, color, true); },
 });
 function shoot(p, pow) {
@@ -326,20 +326,20 @@ const net = join({
     else if (f.m) danmaku(f.m, null, null, PAL_CSS[f.c], false);
   },
   board(b) { board = b; drawTop(); },
-  crown(c) { if (phase !== 'load') danmaku(`👑 ${c.m} 打下 ${c.n} 台，登上第一！`, null, 0.3, '#ffd24a', false); },
+  crown(c) { if (phase !== 'load') danmaku(tr('crown', c.m, c.n), null, 0.3, '#ffd24a', false); },
   result(n) { if (!$('rank').hidden && last60) scored(n); },
-  named(r, n, k) { if (!r) { $('rmsg').textContent = '這個暱稱不能用，換一個'; return; } $('nick').hidden = true; mine = k; posted = n; $('rmsg').textContent = `目前第 ${r} 名，最佳 ${n} 台`; drawTop(); },
-  count(n) { $('who').textContent = n > 1 ? `${n} 人一起放煙火` : ''; },
+  named(r, n, k) { if (!r) { put('rmsg', 'badName'); return; } $('nick').hidden = true; mine = k; posted = n; put('rmsg', 'rank', r, n); drawTop(); },
+  count(n) { put('who', n > 1 ? 'who' : '', n); },
 });
 // ── UFO 挑戰：60 秒內擊落越多越好 ─────────────────────────
 const SECS = 60; let game = null, board = [], mine = '', posted = 0, last60 = null;
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { /* 無痕或沙箱 */ } return null; };
 const pid = store('ufo-id') || Array.from(crypto.getRandomValues(new Uint8Array(12)), (x) => x.toString(16).padStart(2, '0')).join('');
-const left = () => Math.max(0, Math.ceil((game.end - performance.now()) / 1000)), hud = () => hint(`剩 ${left()} 秒　擊落 ${game.n} 台`);
-const idleHint = () => hint(phase === 'play' ? (lit ? `還差 ${TIERS - lit} 節` : '點一下夜空放煙火，按住久一點會更大') : '點夜空，繼續放煙火');
+const left = () => Math.max(0, Math.ceil((game.end - performance.now()) / 1000)), hud = () => hint('hud', left(), game.n);
+const idleHint = () => hint(phase !== 'play' ? 'more' : lit ? 'remain' : 'start', TIERS - lit);
 function startGame() {
   game = { back: phase, n: 0, end: Infinity, shot: 0, sec: SECS }; phase = 'game'; ufo.game(false); posted = 0; last60 = null;
-  $('rank').hidden = $('bar').hidden = $('talk').hidden = true; $('say').blur(); hint('UFO 來襲！打越多越好'); snd.ufo('in');
+  $('rank').hidden = $('bar').hidden = $('talk').hidden = true; $('say').blur(); hint('incoming'); snd.ufo('in');
   for (let i = 0; i < 3; i++) later(0.9 + i * 0.9, () => { const el = $('count'); el.textContent = 3 - i; snd.tick(false); el.animate([{ opacity: 0.95, transform: 'scale(1.12)' }, { opacity: 0, transform: 'scale(.92)' }], { duration: 850, easing: 'ease-in' }); });
   later(3.6, () => { $('count').textContent = ''; snd.tick(true); game.end = performance.now() + SECS * 1000; net.game('g0'); ufo.game(true); hud(); });
 }
@@ -351,25 +351,25 @@ function tickGame() {
 function endGame() {
   const { n, back } = game; ufo.game(false); phase = back; game = null; snd.tick(true); press = null;
   const best = Math.max(n, +store('ufo-best') || 0); store('ufo-best', best); last60 = { n, best };
-  hint('時間到！'); openRank(); if (!net.game('g1')) scored(null);
+  hint('timeUp'); openRank(); if (!net.game('g1')) scored(null);
 }
 function scored(n) { // n：伺服器數到的台數；null 表示沒連線或中途斷線
   if (n) { $('nick').hidden = false; $('name').value = store('ufo-name') || ''; }
-  $('rmsg').textContent = n ? '填暱稱就能上榜，現場的人都看得到' : n === null && last60.n ? '沒有連線，這次不列入排行' : n === 0 ? '按住越久威力越大，瞄準它前面一點' : '';
+  put('rmsg', n ? 'askName' : n === null && last60.n ? 'offline' : n === 0 ? 'tip' : '');
 }
 function openRank() {
   posted = 0;
-  $('got').textContent = last60 ? `打下 ${last60.n} 台` : 'UFO 排行榜'; $('nick').hidden = true;
-  $('best').textContent = last60 ? `你的最佳紀錄 ${last60.best} 台` : '60 秒內擊落最多的前 10 名'; $('rmsg').textContent = ''; $('retry').textContent = last60 ? '再玩一次' : '開始挑戰';
+  put('got', last60 ? 'got' : 'boardTitle', last60?.n); $('nick').hidden = true;
+  put('best', last60 ? 'best' : 'top10', last60?.best); put('rmsg', ''); put('retry', last60 ? 'retry' : 'begin');
   $('rank').hidden = false; $('bar').hidden = $('talk').hidden = true; drawTop();
 }
 function drawTop() {
   $('top').replaceChildren(...board.map((e, i) => { const li = document.createElement('li'), b = document.createElement('b'), s = document.createElement('span'); s.textContent = `${i + 1}. ${e.m}`; b.textContent = e.n; li.append(s, b); if (mine && e.k === mine) li.className = 'me'; return li; }));
   const at = board.findIndex((e) => e.k === mine) + 1; // 別人上榜時，自己的名次跟著變
-  if (posted && at) $('rmsg').textContent = `目前第 ${at} 名，最佳 ${posted} 台`;
-  if (!board.length) { const li = document.createElement('li'); li.textContent = '還沒有人上榜，搶第一個'; $('top').append(li); }
+  if (posted && at) put('rmsg', 'rank', at, posted);
+  if (!board.length) { const li = document.createElement('li'); li.textContent = tr('nobody'); $('top').append(li); }
 }
-$('rank').onsubmit = (e) => { e.preventDefault(); const m = chars($('name').value.replace(/\s+/g, ' ').trim()).slice(0, 8).join(''); if (!m) { $('name').focus(); return; } $('name').blur(); store('ufo-name', m); store('ufo-id', pid); if (!net.game('gn', { m, id: pid })) $('rmsg').textContent = '連線中斷，沒有送出'; };
+$('rank').onsubmit = (e) => { e.preventDefault(); const m = chars($('name').value.replace(/\s+/g, ' ').trim()).slice(0, 8).join(''); if (!m) { $('name').focus(); return; } $('name').blur(); store('ufo-name', m); store('ufo-id', pid); if (!net.game('gn', { m, id: pid })) put('rmsg', 'lost'); };
 $('retry').onclick = () => { snd.unlock(); startGame(); };
 $('leave').onclick = () => { $('rank').hidden = true; $('talk').hidden = false; $('bar').hidden = phase !== 'free'; last60 = null; idleHint(); };
 $('board').onclick = () => { last60 = null; openRank(); };
@@ -404,9 +404,13 @@ cvs.addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('keydown', (e) => { if (e.code === 'Space' && e.target === document.body) { e.preventDefault(); if (!e.repeat) { snd.unlock(); fire(innerWidth * rnd(0.12, 0.88), innerHeight * rnd(0.15, 0.45), rnd(0, 0.8)); } } });
 $('mute').onclick = (e) => { const b = e.currentTarget, m = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', m); snd.setMuted(m); };
 $('write').onclick = () => { $('sheet').hidden = false; $('bar').hidden = $('talk').hidden = true; $('wish').focus(); };
-$('close').onclick = () => { $('sheet').hidden = true; $('bar').hidden = $('talk').hidden = false; $('msg').textContent = ''; };
+$('close').onclick = () => { $('sheet').hidden = true; $('bar').hidden = $('talk').hidden = false; put('msg', ''); };
 $('again').onclick = begin;
-$('back').querySelector('button').onclick = () => { endDance(); hint(phase === 'play' ? `還差 ${TIERS - lit} 節` : '點夜空，繼續放煙火'); };
+$('back').querySelector('button').onclick = () => { endDance(); idleHint(); };
+$('lang').onclick = async () => {
+  nextLang(); drawTop(); if (wish) return;
+  await loadFont(towerText().join('')); if (!wish && phase !== 'count') setTower(towerText()); // 倒數中塔身是數字，倒數完自然換成新語言
+};
 const SAY = 20, takeText = () => { const s = chars($('say').value.replace(/\s+/g, ' ').trim()).slice(0, SAY).join(''); $('say').value = ''; $('talk').classList.remove('armed'); return s; };
 $('say').addEventListener('input', () => $('talk').classList.toggle('armed', !!$('say').value.trim()));
 $('talk').onsubmit = (e) => { // 按發射或 Enter：送到隨機位置
@@ -421,19 +425,19 @@ $('wish').addEventListener('compositionend', () => { composing = false; trim(); 
 $('wish').addEventListener('input', () => { if (!composing) trim(); });
 function trim() { const c = chars($('wish').value); if (c.length > TIERS) $('wish').value = c.slice(0, TIERS).join(''); }
 async function apply() {
-  const s = readWish(); if (!s) { $('msg').textContent = '先寫幾個字'; $('wish').focus(); return ''; }
+  const s = readWish(); if (!s) { put('msg', 'empty'); $('wish').focus(); return ''; }
   wish = s; gift = false; await loadFont(s); setTower(spread(s)); try { history.replaceState(null, '', '#' + enc(s)); } catch { /* 沙箱限制時略過 */ }
   return s;
 }
 $('sheet').onsubmit = async (e) => {
   e.preventDefault(); snd.unlock(); if (!await apply()) return;
-  $('wish').blur(); $('close').click(); hint('掛上去了'); if (isBeast(wish)) beast();
+  $('wish').blur(); $('close').click(); hint('hung'); if (isBeast(wish)) beast();
   for (let t = 0; t < 8; t++) { tierGoal[t] = 1; later(t * 0.12, () => { ledge(t, 0.9); snd.pluck([57, 60, 62, 64, 67, 69, 72, 76][t]); }); }
 };
 $('copy').onclick = async () => {
   const p = apply(), s = readWish(); if (!s) return;
   const url = (window.claude ? SHARE_URL : location.href.split('#')[0]) + '#' + enc(s);
-  try { await navigator.clipboard.writeText(url); $('msg').textContent = '連結已複製，朋友打開後要放八發煙火才看得到'; } catch { $('msg').textContent = url; }
+  try { await navigator.clipboard.writeText(url); put('msg', 'copied'); } catch { put('msg', ''); $('msg').textContent = url; }
   await p;
 };
 
@@ -512,10 +516,11 @@ function loop(now) {
   if (raw < 0.5 && ++frames > 60 && !window.__manual) { slow = slow * 0.97 + raw * 0.03; if (slow > 0.027 && ratio > 0.8) { ratio *= 0.82; resize(); slow = 0.016; frames = 0; } }
   requestAnimationFrame(loop);
 }
-await loadFont(DEFAULT + '0123456789' + wish);
+applyLang();
+await loadFont(towerText().join('') + '0123456789' + wish);
 $('wish').value = wish;
 begin();
-const saved = window.claude?.hot?.data; if (saved?.free) { lit = TIERS; tierGoal.fill(1); phase = 'free'; $('bar').hidden = false; if (saved.draft) $('wish').value = saved.draft; hint('點夜空放煙火'); }
+const saved = window.claude?.hot?.data; if (saved?.free) { lit = TIERS; tierGoal.fill(1); phase = 'free'; $('bar').hidden = false; if (saved.draft) $('wish').value = saved.draft; hint('more'); }
 window.claude?.hot?.snapshot?.(() => ({ free: phase === 'free', draft: $('wish').value }));
 addEventListener('hashchange', async () => { const w = dec(location.hash); if (w && w !== wish) { wish = w; gift = true; await loadFont(w); begin(); } });
 window.__ready = true; try { sessionStorage.removeItem('retry'); } catch { /* 無法使用儲存空間 */ } window.app = { step, fire, look(a, e) { az = a; el = e; azV = 0; idle = 0; }, get tris() { let n = 0; scene.traverse((o) => { if (o.isMesh && o !== parts) n += (o.geometry.index?.count || 0) / 3 * (o.isInstancedMesh ? o.count : 1); }); return n; }, get phase() { return phase; }, get lit() { return lit; }, get shown() { return shown.join(''); }, info: renderer.info, startDance, endDance, net, isBeast, ufo, startGame, get game() { return game; }, get ot() { return uni.uOT.value; }, ufoAt() { const v = new THREE.Vector3(...ufo.info.pos).project(camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; }, get view() { return [az, el]; }, get beat() { return dance ? dance.beat() : -1; }, enc, dec };

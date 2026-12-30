@@ -1,8 +1,9 @@
 // 彩蛋：亂入的 UFO。煙火爆開掃到就算命中，按越久傷害越高
 import * as THREE from 'three';
+import { t as tr } from './i18n.js';
 import { Mesher, blockMat, rgb, hash } from './voxel.js';
 
-export const isUfo = (s) => /ufo|飛碟|飞碟|幽浮/i.test(s.normalize('NFKC'));
+export const isUfo = (s) => /ufo|飛碟|飞碟|幽浮|円盤/i.test(s.normalize('NFKC'));
 
 function build() {
   const shell = (gold) => { const M = new Mesher(), tone = (h, v) => rgb(gold ? v : h), LAMP = [[1.5, 0.2, 0.16], [0.16, 1.2, 0.9], [1.3, 0.85, 0.16]];
@@ -43,9 +44,9 @@ export function createUfo(scene, camera, api) {
     if (st) return false;
     gold = gm && wave % 5 === 4; body = bodies[+gold]; bodies.forEach((m) => { m.visible = m === body; }); // 每第 5 台是金色，算 2 台（伺服器照同樣規則數）
     beam.material.uniforms.col.value.setRGB(...(gold ? [0.8, 0.5, 0.1] : [0.16, 0.62, 0.46]));
-    if (gold) api.say('金色 UFO！打下算 2 台', null, '#ffd27a');
+    if (gold) api.say(tr('gold'), null, '#ffd27a');
     side = Math.random() < 0.5 ? -1 : 1; hp = maxHp(); hurt = 0; ph = 0; go('in'); g.visible = true; g.rotation.set(0, 0, 0); api.snd.ufo('in');
-    if (!told && !gm) { told = true; api.say('UFO 亂入！用煙火打下來', null, '#a6ffd6'); }
+    if (!told && !gm) { told = true; api.say(tr('intrude'), null, '#a6ffd6'); }
     return true;
   }
   const bits = (n, v, c, size) => { for (let i = 0; i < n; i++) api.spark(api.T(), P.toArray(), [api.rnd(-v, v), api.rnd(-v * 0.5, v), api.rnd(-v, v)], api.rnd(0.7, 1.5), size, c[i % c.length], RED, { k: 1.4, g: 30, flick: 0.5 }); };
@@ -74,7 +75,7 @@ export function createUfo(scene, camera, api) {
         if ((puff += dt) > 0.03) { puff = 0; api.spark(T, P.toArray(), [api.rnd(-6, 6), 8, api.rnd(-6, 6)], 1.3, 4, RED, GREY, { k: 1, g: -6, flick: 0.4 }); }
         if (P.y < 26 || (gm && t > 0.4)) { // 挑戰模式在空中就炸，讓下一台快點來
           const p = P.toArray(); api.flash(p, api.burst(p, 0.8, 'peony'), 1); api.burst(p, 0.4, 'ring'); bits(40, 70, [GREY, GREEN, RED], 2.6); api.snd.boom(1); api.shake();
-          if (gm) api.say(gold ? '金色 UFO +2！' : `第 ${wave} 台！`, p, '#ffd27a'); else { api.say(`擊落 UFO ×${downs}`, p, '#ffd27a'); api.tip(); } st = ''; g.visible = false; wait = api.rnd(...GAP);
+          if (gm) api.say(gold ? tr('goldHit') : tr('nth', wave), p, '#ffd27a'); else { api.say(tr('down', downs), p, '#ffd27a'); api.tip(); } st = ''; g.visible = false; wait = api.rnd(...GAP);
         }
       } else {
         if (!open && st !== 'out') go('out');
