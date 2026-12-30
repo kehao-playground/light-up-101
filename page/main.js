@@ -378,7 +378,10 @@ const power = () => clamp((performance.now() - press.t - 180) / 1000, 0, 1);
 // 左鍵／單指：瞄準與發射，不動視角。右鍵拖曳／兩指拖曳：轉視角
 // 兩指捏合／滾輪：以手指或游標為中心放大場景，介面不動。放大後兩指拖曳改為移動畫面
 let zoom = 1, zx = 0, zy = 0, pinch = null;
-const zoomable = () => !dance && (phase === 'play' || phase === 'free');
+// 網頁本身被放大時（例如 iPhone 雙點），畫布放行瀏覽器的捏合，否則會縮不回去
+const vv = window.visualViewport, paged = () => !!vv && vv.scale > 1.01;
+vv?.addEventListener('resize', () => document.documentElement.classList.toggle('paged', paged()));
+const zoomable = () => !paged() && !dance && (phase === 'play' || phase === 'free');
 function applyZoom() { const w = innerWidth, h = innerHeight; if (zoom > 1) camera.setViewOffset(w, h, zx, zy, w / zoom, h / zoom); else camera.clearViewOffset(); }
 function zoomTo(z, from, to = from) { // 讓 from 底下的景物移到 to
   const w = innerWidth, h = innerHeight, px = zx + from.x / zoom, py = zy + from.y / zoom;
@@ -489,7 +492,7 @@ function step(dt) {
   const due = queue.filter((q) => q[0] <= T).sort((a, b) => a[0] - b[0]); queue = queue.filter((q) => q[0] > T); due.forEach((q) => q[1]());
   if (phase === 'game') tickGame();
   { const g = T < otEnd ? otGoal : 0, d = g - uni.uOT.value; uni.uOT.value += clamp(d, -dt / 2.4, dt / 2.4); }
-  if (zoom > 1 && !zoomable()) { const c = { x: innerWidth / 2, y: innerHeight / 2 }, z = 1 + (zoom - 1) * Math.exp(-dt * 6); zoomTo(z < 1.01 ? 1 : z, c); } // 倒數、跳舞、挑戰時回到全景
+  if (zoom > 1 && !paged() && !zoomable()) { const c = { x: innerWidth / 2, y: innerHeight / 2 }, z = 1 + (zoom - 1) * Math.exp(-dt * 6); zoomTo(z < 1.01 ? 1 : z, c); } // 倒數、跳舞、挑戰時回到全景
   let b = -1;
   snd.pump();
   if (dance) {
