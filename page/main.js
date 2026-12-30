@@ -376,10 +376,19 @@ $('board').onclick = () => { last60 = null; openRank(); };
 const cvs = renderer.domElement, ring = $('ring'), arc = ring.querySelector('circle');
 const power = () => clamp((performance.now() - press.t - 180) / 1000, 0, 1);
 // 左鍵／單指：瞄準與發射，不動視角。右鍵拖曳／兩指拖曳：轉視角
+// 兩指捏合／滾輪：以手指或游標為中心放大場景，介面不動。放大後兩指拖曳改為移動畫面
+let zoom = 1, zx = 0, zy = 0, pinch = null;
+const zoomable = () => !dance && (phase === 'play' || phase === 'free');
+function applyZoom() { const w = innerWidth, h = innerHeight; if (zoom > 1) camera.setViewOffset(w, h, zx, zy, w / zoom, h / zoom); else camera.clearViewOffset(); }
+function zoomTo(z, from, to = from) { // 讓 from 底下的景物移到 to
+  const w = innerWidth, h = innerHeight, px = zx + from.x / zoom, py = zy + from.y / zoom;
+  zoom = clamp(z, 1, 4); zx = clamp(px - to.x / zoom, 0, w - w / zoom); zy = clamp(py - to.y / zoom, 0, h - h / zoom); applyZoom();
+}
+const span = () => { const [a, b] = [...touches.values()]; return Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)); };
 const touches = new Map(), mid = () => { const p = [...touches.values()]; return { x: (p[0].x + p[1].x) / 2, y: (p[0].y + p[1].y) / 2 }; };
 cvs.addEventListener('pointerdown', (e) => {
   try { cvs.setPointerCapture(e.pointerId); } catch { /* 指標已離開 */ }
-  if (e.pointerType === 'touch') { touches.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (touches.size === 2) { press = null; orbit = mid(); } if (touches.size > 1) return; }
+  if (e.pointerType === 'touch') { touches.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (touches.size === 2) { press = null; orbit = mid(); pinch = { d: span(), on: zoom > 1 }; } if (touches.size > 1) return; }
   else if (e.button === 2 || (e.button === 0 && e.ctrlKey)) { orbit = { x: e.clientX, y: e.clientY }; return; }
   else if (e.button !== 0) return;
   if (!orbit) press = { x: e.clientX, y: e.clientY, t: performance.now() };
@@ -389,17 +398,22 @@ cvs.addEventListener('pointermove', (e) => {
   if (orbit) {
     if (e.pointerType === 'touch' && touches.size !== 2) return;
     const q = e.pointerType === 'touch' ? mid() : { x: e.clientX, y: e.clientY };
+    if (e.pointerType === 'touch' && pinch && zoomable()) {
+      const d = span(); if (!pinch.on && Math.abs(d - pinch.d) > Math.max(24, pinch.d * 0.15)) pinch = { d, on: true }; // 距離明顯改變才算捏合，否則是轉視角
+      if (pinch.on) { zoomTo(zoom * (d / pinch.d), orbit, q); pinch.d = d; orbit = q; azV = 0; idle = 0; return; }
+    }
     azV = -(q.x - orbit.x) * 0.0045; az += azV; el = clamp(el + (q.y - orbit.y) * 0.0016, -0.10, 0.34); orbit = q; idle = 0;
   } else if (press && e.isPrimary) { press.x = e.clientX; press.y = e.clientY; }
 });
 const lift = (e, go) => {
   touches.delete(e.pointerId); snd.unlock();
-  if (orbit) { if (!touches.size) orbit = null; return; }
+  if (orbit) { if (!touches.size) { orbit = pinch = null; if (zoom < 1.06) zoomTo(1, { x: 0, y: 0 }); } return; }
   if (press && go && e.isPrimary) fire(e.clientX, e.clientY, power());
   press = null;
 };
 cvs.addEventListener('pointerup', (e) => lift(e, true));
 cvs.addEventListener('pointercancel', (e) => lift(e, false));
+cvs.addEventListener('wheel', (e) => { e.preventDefault(); if (zoomable()) zoomTo(zoom * Math.exp(-clamp(e.deltaY * (e.deltaMode ? 16 : 1), -120, 120) * (e.ctrlKey ? 0.01 : 0.002)), { x: e.clientX, y: e.clientY }); }, { passive: false });
 cvs.addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('keydown', (e) => { if (e.code === 'Space' && e.target === document.body) { e.preventDefault(); if (!e.repeat) { snd.unlock(); fire(innerWidth * rnd(0.12, 0.88), innerHeight * rnd(0.15, 0.45), rnd(0, 0.8)); } } });
 $('mute').onclick = (e) => { const b = e.currentTarget, m = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', m); snd.setMuted(m); };
@@ -451,6 +465,7 @@ composer.addPass(bloom); composer.addPass(new OutputPass());
 function resize() {
   const w = innerWidth, h = innerHeight; renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); composer.setPixelRatio(ratio); composer.setSize(w, h);
   camera.aspect = w / h; camera.updateProjectionMatrix();
+  zoomTo(zoom, { x: 0, y: 0 });
 }
 addEventListener('resize', resize); resize();
 
@@ -474,6 +489,7 @@ function step(dt) {
   const due = queue.filter((q) => q[0] <= T).sort((a, b) => a[0] - b[0]); queue = queue.filter((q) => q[0] > T); due.forEach((q) => q[1]());
   if (phase === 'game') tickGame();
   { const g = T < otEnd ? otGoal : 0, d = g - uni.uOT.value; uni.uOT.value += clamp(d, -dt / 2.4, dt / 2.4); }
+  if (zoom > 1 && !zoomable()) { const c = { x: innerWidth / 2, y: innerHeight / 2 }, z = 1 + (zoom - 1) * Math.exp(-dt * 6); zoomTo(z < 1.01 ? 1 : z, c); } // 倒數、跳舞、挑戰時回到全景
   let b = -1;
   snd.pump();
   if (dance) {
@@ -523,5 +539,5 @@ begin();
 const saved = window.claude?.hot?.data; if (saved?.free) { lit = TIERS; tierGoal.fill(1); phase = 'free'; $('bar').hidden = false; if (saved.draft) $('wish').value = saved.draft; hint('more'); }
 window.claude?.hot?.snapshot?.(() => ({ free: phase === 'free', draft: $('wish').value }));
 addEventListener('hashchange', async () => { const w = dec(location.hash); if (w && w !== wish) { wish = w; gift = true; await loadFont(w); begin(); } });
-window.__ready = true; try { sessionStorage.removeItem('retry'); } catch { /* 無法使用儲存空間 */ } window.app = { step, fire, look(a, e) { az = a; el = e; azV = 0; idle = 0; }, get tris() { let n = 0; scene.traverse((o) => { if (o.isMesh && o !== parts) n += (o.geometry.index?.count || 0) / 3 * (o.isInstancedMesh ? o.count : 1); }); return n; }, get phase() { return phase; }, get lit() { return lit; }, get shown() { return shown.join(''); }, info: renderer.info, startDance, endDance, net, isBeast, ufo, startGame, get game() { return game; }, get ot() { return uni.uOT.value; }, ufoAt() { const v = new THREE.Vector3(...ufo.info.pos).project(camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; }, get view() { return [az, el]; }, get beat() { return dance ? dance.beat() : -1; }, enc, dec };
+window.__ready = true; try { sessionStorage.removeItem('retry'); } catch { /* 無法使用儲存空間 */ } window.app = { step, fire, look(a, e) { az = a; el = e; azV = 0; idle = 0; }, get tris() { let n = 0; scene.traverse((o) => { if (o.isMesh && o !== parts) n += (o.geometry.index?.count || 0) / 3 * (o.isInstancedMesh ? o.count : 1); }); return n; }, get phase() { return phase; }, get lit() { return lit; }, get shown() { return shown.join(''); }, info: renderer.info, startDance, endDance, net, isBeast, ufo, startGame, get game() { return game; }, get ot() { return uni.uOT.value; }, ufoAt() { const v = new THREE.Vector3(...ufo.info.pos).project(camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; }, get view() { return [az, el]; }, get zoom() { return zoom; }, get beat() { return dance ? dance.beat() : -1; }, enc, dec };
 last = performance.now(); requestAnimationFrame(loop);
